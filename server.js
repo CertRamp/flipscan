@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 dotenv.config();
 const app=express();
 app.set("trust proxy",1);
+app.get("/healthz",(req,res)=>res.send("ok"));
 app.use((req,res,next)=>{
  res.set("X-Content-Type-Options","nosniff");
  res.set("Referrer-Policy","no-referrer");
@@ -14,7 +15,6 @@ app.use((req,res,next)=>{
 const hits=new Map();
 app.use("/api", (req,res,next)=>{const k=req.ip, now=Date.now(); const h=(hits.get(k)||[]).filter(t=>t>now-3600000); if(h.length>=20)return res.status(429).json({error:"Scanlimit erreicht (20 pro Stunde)."}); h.push(now);hits.set(k,h);if(hits.size>1000)hits.clear();next();});
 app.use(express.json({limit:"12mb"}));
-app.get("/healthz",(req,res)=>res.send("ok"));
 app.use(express.static("public"));
 app.post("/api/analyze",async(req,res)=>{
  try{
