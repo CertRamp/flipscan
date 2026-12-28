@@ -33,7 +33,7 @@ app.post("/api/analyze",async(req,res)=>{
   parsed.confidence=Math.max(0,Math.min(100,Number(parsed.confidence)||0));
   parsed.sources=(parsed.sources||[]).filter(s=>{try{const u=new URL(s.url);return /^https?:$/.test(u.protocol)&&!u.username&&!u.password&&typeof s.title==="string"&&s.title.trim().length>0}catch{return false}}).slice(0,10);
   const low=parsed.market_low,high=parsed.market_high;
-  const hasPricedSource=parsed.sources.some(s=>/\d/.test(s.title)&&/(?:€|eur|usd|gbp|\$|£)/i.test(s.title));
+  const hasPricedSource=parsed.sources.some(s=>/\b(?:angebot(?:en|spreis)?|verkauft|sold|asking|listing|unbekannt)\b/i.test(s.title)&&/(?:€\s*\d|\d+(?:[.,]\d+)?\s*(?:€|eur|usd|gbp)|\$\s*\d|£\s*\d)/i.test(s.title));
   if(!hasPricedSource||!Number.isFinite(low)||!Number.isFinite(high)||low<0||high<low){parsed.market_low=null;parsed.market_high=null;if(!hasPricedSource)parsed.basis="Kein konkreter Vergleichspreis mit Währung in den gelieferten Quellen. Keine belastbare Marktspanne.";}
   const valid=parsed.market_low!==null;
   const f=Number(fees)/100,c=Number(extra),t=Number(target),p=Number(price);
