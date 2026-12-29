@@ -32,7 +32,7 @@ app.post("/api/analyze",async(req,res)=>{
   const d=await r.json();
   if(!r.ok) return res.status(502).json({error:"Der Analysedienst ist vorübergehend nicht verfügbar. Bitte später erneut versuchen."});
   const out=d.output?.filter(x=>x.type==="message").flatMap(x=>x.content||[]).find(x=>x.type==="output_text");
-  if(d.status==="incomplete"||!out?.text)return res.status(502).json({error:"Die Analyse konnte nicht vollständig abgeschlossen werden. Bitte erneut versuchen."});
+  if(d.status!=="completed"||!out?.text)return res.status(502).json({error:"Die Analyse konnte nicht vollständig abgeschlossen werden. Bitte erneut versuchen."});
   let parsed;try{parsed=JSON.parse(out.text);}catch{return res.status(502).json({error:"Die KI-Antwort konnte nicht verarbeitet werden. Bitte erneut versuchen."});}
   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return res.status(502).json({error:"Ungültiges Analyseergebnis."});
   if(parsed.followup!==null)parsed.followup=String(parsed.followup).trim().slice(0,350)||null;
