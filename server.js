@@ -16,6 +16,14 @@ const hits=new Map();
 app.use("/api", (req,res,next)=>{const k=req.ip, now=Date.now(); const h=(hits.get(k)||[]).filter(t=>t>now-3600000); if(h.length>=20)return res.status(429).json({error:"Scanlimit erreicht (20 pro Stunde)."}); h.push(now);hits.set(k,h);if(hits.size>1000)hits.clear();next();});
 app.use(express.json({limit:"12mb"}));
 app.use(express.static("public"));
+function validateMarketRange(low,high,sources){
+ const evidence=sources.filter(s=>s.match==="exact"&&s.currency==="EUR"&&Number.isFinite(s.price)&&s.price>0&&["sold","offered"].includes(s.status));
+ if(!Number.isFinite(low)||!Number.isFinite(high)||low<=0||high<low)return {low:null,high:null,evidence};
+ if(evidence.length<2)return {low:null,high:null,evidence};
+ const prices=evidence.map(s=>s.price);
+ if(low<Math.min(...prices)||high>Math.max(...prices))return {low:null,high:null,evidence};
+ return {low,high,evidence};
+}
 app.post("/api/analyze",async(req,res)=>{
  try{
   if(!process.env.OPENAI_API_KEY) return res.status(503).json({error:"OPENAI_API_KEY fehlt auf dem Server."});
@@ -33,16 +41,16 @@ app.post("/api/analyze",async(req,res)=>{
   parsed.confidence=Math.max(0,Math.min(100,Number(parsed.confidence)||0));
   parsed.sources=(Array.isArray(parsed.sources)?parsed.sources:[]).filter(s=>{try{const u=new URL(s.url);return /^https?:$/.test(u.protocol)&&!u.username&&!u.password&&typeof s.title==="string"&&s.title.trim().length>0}catch{return false}}).slice(0,10);
   const low=parsed.market_low,high=parsed.market_high;
-  // Model-reported evidence, not independent verification. Never infer status or currency from prose.
-  const comparable=parsed.sources.filter(s=>s.match==="exact"&&s.currency==="EUR"&&Number.isFinite(s.price)&&s.price>0&&["sold","offered"].includes(s.status));
-  const hasPricedSource=comparable.length>0;
-  if(!hasPricedSource||!Number.isFinite(low)||!Number.isFinite(high)||low<0||high<low){parsed.market_low=null;parsed.market_high=null;if(!hasPricedSource)parsed.basis="Keine vom Modell als exakt und in EUR belegte Quelle mit bekanntem Angebots- oder Verkaufsstatus. Keine belastbare Marktspanne.";}
+  const checked=validateMarketRange(low,high,parsed.sources);
+  parsed.market_low=checked.low;parsed.market_high=checked.high;
+  if(checked.low===null)parsed.basis="Keine ausreichend gestützte Marktspanne: mindestens zwei vom Modell als exakt und in EUR belegte Vergleichspreise mit bekanntem Status erforderlich; die Spanne muss innerhalb dieser Preise liegen. Quellen und Angaben sind nicht unabhängig verifiziert.";
   const valid=parsed.market_low!==null;
+  const marketLow=parsed.market_low,marketHigh=parsed.market_high;
   const f=Number(fees)/100,c=Number(extra),t=Number(target),p=Number(price);
   const profit=v=>Math.round((v*(1-f)-c-p)*100)/100;
   const max=v=>Math.max(0,Math.floor((v*(1-f)-c-t)*100)/100);
-  const margin=valid?{low:profit(low),high:profit(high),maxLow:max(low),maxHigh:max(high)}:null;
-  const score=valid?Math.max(0,Math.min(100,Math.round((parsed.confidence||0)*.35+Math.min(100,comparable.length*20)*.25+(margin.low>=t?100:margin.high<0?10:50)*.4))):null;
+  const margin=valid?{low:profit(marketLow),high:profit(marketHigh),maxLow:max(marketLow),maxHigh:max(marketHigh)}:null;
+  const score=valid?Math.max(0,Math.min(100,Math.round((parsed.confidence||0)*.35+Math.min(100,checked.evidence.length*20)*.25+(margin.low>=t?100:margin.high<0?10:50)*.4))):null;
   res.json({...parsed,margin,score,price:p});
  }catch(e){res.status(500).json({error:"Analyse fehlgeschlagen: "+e.message});}
 });
