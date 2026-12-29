@@ -1,5 +1,6 @@
 import express from "express";
 import dotenv from "dotenv";
+import {validateMarketRange} from "./valuation.js";
 dotenv.config();
 const app=express();
 app.set("trust proxy",1);
@@ -16,14 +17,6 @@ const hits=new Map();
 app.use("/api", (req,res,next)=>{const k=req.ip, now=Date.now(); const h=(hits.get(k)||[]).filter(t=>t>now-3600000); if(h.length>=20)return res.status(429).json({error:"Scanlimit erreicht (20 pro Stunde)."}); h.push(now);hits.set(k,h);if(hits.size>1000)hits.clear();next();});
 app.use(express.json({limit:"12mb"}));
 app.use(express.static("public"));
-function validateMarketRange(low,high,sources){
- const evidence=sources.filter(s=>s.match==="exact"&&s.currency==="EUR"&&Number.isFinite(s.price)&&s.price>0&&["sold","offered"].includes(s.status));
- if(!Number.isFinite(low)||!Number.isFinite(high)||low<=0||high<low)return {low:null,high:null,evidence};
- if(evidence.length<2)return {low:null,high:null,evidence};
- const prices=evidence.map(s=>s.price);
- if(low<Math.min(...prices)||high>Math.max(...prices))return {low:null,high:null,evidence};
- return {low,high,evidence};
-}
 app.post("/api/analyze",async(req,res)=>{
  try{
   if(!process.env.OPENAI_API_KEY) return res.status(503).json({error:"OPENAI_API_KEY fehlt auf dem Server."});
