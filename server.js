@@ -1,5 +1,6 @@
 import express from "express";
 import dotenv from "dotenv";
+import {createRateLimiter} from "./rate-limit.js";
 import {validateMarketRange} from "./valuation.js";
 import {parseInputs,validPhoto} from "./input-validation.js";
 dotenv.config();
@@ -14,8 +15,8 @@ app.use((req,res,next)=>{
  let pass=""; try{pass=Buffer.from(auth.split(" ")[1]||"","base64").toString().split(":").slice(1).join(":")}catch{}
  if(pass!==process.env.APP_PASSWORD){res.set("WWW-Authenticate",'Basic realm="FlipScan"');return res.sendStatus(401)} next();
 });
-const hits=new Map();
-app.use("/api", (req,res,next)=>{const k=req.ip, now=Date.now(); const h=(hits.get(k)||[]).filter(t=>t>now-3600000); if(h.length>=20)return res.status(429).json({error:"Scanlimit erreicht (20 pro Stunde)."}); h.push(now);hits.set(k,h);if(hits.size>1000)hits.clear();next();});
+const limiter=createRateLimiter();
+app.use("/api", (req,res,next)=>{if(!limiter.allow(req.ip))return res.status(429).json({error:"Scanlimit erreicht (20 pro Stunde)."});next();});
 app.use(express.json({limit:"12mb"}));
 app.use(express.static("public"));
 app.post("/api/analyze",async(req,res)=>{
