@@ -1,0 +1,8 @@
+{
+  "appId": "com.certramp.flipscan",
+  "appName": "FlipScan",
+  "webDir": "public",
+  "android": {
+    "allowMixedContent": false
+  }
+}
